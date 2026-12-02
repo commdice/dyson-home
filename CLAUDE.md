@@ -145,7 +145,7 @@ Renders a homelab network diagram from `inventory.yaml`; layout is hand-placed i
 cd projects/homelab-diagram
 uv sync                    # PyYAML + Pillow
 uv run fetch_icons.py      # download service icons into icons/ (once)
-uv run build.py            # → out/homelab.svg + .png (redacted)
+uv run build.py            # → out/homelab.svg + .png (redacted) + homelab-animated.svg
 uv run build.py --unredacted
 ```
 

@@ -5,6 +5,15 @@ My fork of [Goblinmine/homelab-diagram](https://github.com/Goblinmine/homelab-di
 > [!NOTE]
 > **Fork status:** branding is mine (title, watermark), but `inventory.yaml` still describes the **original author's** network as a working example. Next step is replacing it with my own gear: firewall, switch, VLANs, servers and services. Everything below this note is the upstream README, kept for reference.
 
+**Added in this fork: animation.** Every build also writes `out/homelab-animated.svg`, the same diagram with traffic moving on it (open it in a browser):
+
+- packets travel along every physical cable, faster on faster links (10G > 2.5G > 1G > 100M); dimmer packets run the other way
+- dotted and dashed logical links (VPN, cloud services, KVM console) march
+- the media pipeline arrows flow in the direction of the arrow
+- pure CSS inside the SVG, no JavaScript; it stops for viewers who set "reduce motion"
+
+The PNG and the plain SVG stay static and unchanged. Tag a new cable with its speed to animate it: `S.line(pts, color, SPEED_W["1G"], flow="1G")` or `S.trunk(pts, sw=…, flow="10G")`, with `pts` running downstream; a dotted line gets `march=True`.
+
 ---
 
 ![Example output](docs/example.png)

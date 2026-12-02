@@ -2,7 +2,7 @@
 """Render the homelab diagram (r/homelab style) from inventory.yaml.
 
 Usage: python3 build.py [--unredacted] [--inventory FILE]
-                                         → out/homelab.svg + out/homelab.png
+                                         → out/homelab.svg + out/homelab.png + out/homelab-animated.svg
                                             (--unredacted → out/homelab-unredacted.*)
 Content comes from inventory.yaml; the layout (positions of every box and line) is
 hand-placed in this file for one specific network, so expect to move things around.
@@ -55,6 +55,10 @@ DISK_EDGE = "#5a6b82"
 PROTO = {"TCP": "#79c0ff", "UDP": "#39c5cf"}
 UNKNOWN = "#6b7a90"   # a used port whose VLANs aren't known
 SPEED_W = {"10G": 9.5, "2.5G": 3.8, "1G": 2.4, "100M": 1.4}   # access-line widths
+# animated SVG: one packet every PKT px; seconds a packet takes to move PKT px (faster link = faster)
+PKT = 36
+FLOW_DUR = {"10G": 0.3, "2.5G": 0.55, "1G": 0.85, "100M": 1.7, "pipeline": 1.4}
+ANIM = "\x00anim:"   # prefix for SVG parts that only go into the animated SVG
 VLAN = {v["key"]: v for v in INV["vlans"]}
 C = {k: v["color"] for k, v in VLAN.items()}
 SANS = "Fira Sans"
@@ -121,6 +125,7 @@ def fqdn(h):
 class SVG:
     def __init__(self):
         self.p = []
+        self.march_periods = set()
         self._icon_cache = {}
 
     def add(self, s):
@@ -146,19 +151,43 @@ class SVG:
         self.add(f'<image x="{x:.1f}" y="{y:.1f}" width="{size}" height="{size}" '
                  f'href="data:image/svg+xml;base64,{self._icon_cache[name]}"/>')
 
-    def line(self, pts, color, sw=3, dash=None, r=10, op=1, cap="round"):
-        self.add(f'<path d="{rounded(pts, r)}" fill="none" stroke="{color}" stroke-width="{sw}" '
+    def line(self, pts, color, sw=3, dash=None, r=10, op=1, cap="round", flow=None, march=False):
+        """flow = link speed: packets run along the cable in the animated SVG (pts in downstream
+        order). march = dashes walk along a dotted/dashed (logical) line in the animated SVG."""
+        cls = ""
+        if march and dash:
+            period = round(sum(float(v) for v in dash.split()))
+            self.march_periods.add(period)
+            cls = f' class="march m{period}"'
+        self.add(f'<path{cls} d="{rounded(pts, r)}" fill="none" stroke="{color}" stroke-width="{sw}" '
                  f'stroke-linecap="{cap}" stroke-linejoin="round" opacity="{op}"'
                  + (f' stroke-dasharray="{dash}"' if dash else "") + "/>")
+        if flow:
+            self.flow(pts, flow, max(1.8, sw * 0.55), r)
 
-    def trunk(self, pts, r=12, sw=7):
+    def trunk(self, pts, r=12, sw=7, flow=None):
         """Tagged trunk: light cable with a dark core."""
         self.line(pts, TRUNK, sw=sw, r=r)
         self.line(pts, BG, sw=sw - 4.4, r=r)
+        if flow:
+            self.flow(pts, flow, max(1.8, sw - 4.4), r)
+
+    def flow(self, pts, speed, w, r=10, color="#ffffff", both=True):
+        """Animated SVG only: packets travelling along pts (downstream), faster on faster links;
+        dimmer packets go the other way. Left out of the static SVG/PNG."""
+        dur = FLOW_DUR.get(speed, 1.2)
+        dots = f'fill="none" stroke="{color}" stroke-width="{w:.1f}" stroke-linecap="round" stroke-dasharray="0.5 {PKT - 0.5}"'
+        self.add(ANIM + f'<path class="pkt" d="{rounded(pts, r)}" {dots} opacity="0.9" '
+                 f'style="animation-duration:{dur}s"/>')
+        if both:
+            self.add(ANIM + f'<path class="pkt" d="{rounded(pts[::-1], r)}" {dots} opacity="0.4" '
+                     f'stroke-dashoffset="{PKT / 2}" style="animation-duration:{dur * 1.6:.2f}s"/>')
 
     def arrow(self, pts, color=MUTED, sw=1.8, dash=None, r=8):
         """Line with an arrowhead at the last point."""
-        self.line(pts, color, sw, dash=dash, r=r)
+        self.line(pts, color, sw, dash=dash, r=r, march=True)
+        if not dash:
+            self.flow(pts, "pipeline", 3.2, r, color="#c3cdd9", both=False)
         (x0, y0), (x1, y1) = pts[-2], pts[-1]
         dx, dy = x1 - x0, y1 - y0
         ln = max(abs(dx), abs(dy)) or 1
@@ -186,9 +215,20 @@ class SVG:
         self.rect(bx, y - size - 2, w, size + 9, rx=5, fill=bg, stroke=bg, sw=0)
         self.text(bx + w / 2, y + 1, s, size, color, 500, "middle", mono)
 
-    def render(self):
+    def render(self, animated=False):
+        if animated:
+            body = "".join(s.removeprefix(ANIM) for s in self.p)
+            keys = "".join(f"@keyframes m{p}{{to{{stroke-dashoffset:-{p}}}}}.m{p}{{animation-name:m{p}}}"
+                           for p in sorted(self.march_periods))
+            body = (f"<style>.pkt{{animation:pkt 1s linear infinite}}"
+                    f"@keyframes pkt{{to{{stroke-dashoffset:-{PKT}}}}}"
+                    f".march{{animation:1.2s linear infinite}}{keys}"
+                    "@media (prefers-reduced-motion:reduce){.pkt{display:none}.march{animation:none}}"
+                    "</style>" + body)
+        else:
+            body = "".join(s for s in self.p if not s.startswith(ANIM))
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
-                + "".join(self.p) + "</svg>")
+                + body + "</svg>")
 
 
 def rounded(pts, r):
@@ -358,7 +398,7 @@ def port_x(i):
 # Remote access: reaches home over the internet (dotted = logical, not a cable).
 rw = INV["remote"]
 rx_, ry_ = 700, 150
-S.line([(rx_ + 300, ry_ + 42), (CX - 100, ry_ + 42)], C["vpn"], 1.8, dash="2 5", r=0)
+S.line([(rx_ + 300, ry_ + 42), (CX - 100, ry_ + 42)], C["vpn"], 1.8, dash="2 5", r=0, march=True)
 
 # Internet cloud (circles: outline trick)
 blobs = [(-95, 18, 42), (-45, -8, 56), (25, -18, 62), (90, 6, 48), (130, 26, 30), (-130, 30, 28)]
@@ -383,8 +423,8 @@ for i, cs in enumerate(INV["internet"]["cloud_services"]):
     S.icon(cs["icon"], csx + 10, y + 9, 26)
     S.text(csx + 46, y + 20, cs["name"], 14, TEXT, 600)
     S.text(csx + 46, y + 36, cs["note"], 12, MUTED, 400)
-S.line([(CX + 130, 168), (csx, 168)], FAINT, 1.6, dash="2 5", r=0)
-S.line([(CX + 150, 222), (csx, 222)], FAINT, 1.6, dash="2 5", r=0)
+S.line([(CX + 130, 168), (csx, 168)], FAINT, 1.6, dash="2 5", r=0, march=True)
+S.line([(CX + 150, 222), (csx, 222)], FAINT, 1.6, dash="2 5", r=0, march=True)
 
 # Fritzbox: owns the internet uplink, NATs as usual, OPNsense is its exposed host
 fb = INV["fritzbox"]
@@ -394,14 +434,14 @@ S.label(CX + 10, (cy0 + 58 + fy - TAB) / 2 + 5, "↑ " + ISPD["up"], "#c3cdd9", 
 FBX, FBW = CX - 302, 620                   # coax port sits right under the internet line (x = CX)
 FB_PORTS = [] if fb.get("stub") else [("Cable", None)] + [(sp, None) for sp in fb["lan_ports"]]
 if fb.get("stub"):                         # ISP-managed box (ONT, modem): small box, WAN goes straight down
-    S.line([(CX, cy0 + 58), (CX, fy + fh)], C["wan"], SPEED_W["1G"])
+    S.line([(CX, cy0 + 58), (CX, fy + fh)], C["wan"], SPEED_W["1G"], flow="1G")
     S.rect(CX - 170, fy + fh - 92, 340, 62, rx=12, fill=PANEL, stroke=C["wan"] + "aa", sw=1.6)
     S.text(CX, fy + fh - 66, f"{fb['name']} · {fb['type']}", 16, TEXT, 600, "middle")
     S.text(CX, fy + fh - 46, fb["model"], 12.5, MUTED, 400, "middle")
     WANX = CX
 else:
     device_card(FBX, fy, FBW, fh, ["fritzbox"], fb, C["wan"])
-    S.line([(CX, cy0 + 58), (CX, fy + 28)], "#6b7a90", 3)
+    S.line([(CX, cy0 + 58), (CX, fy + 28)], "#6b7a90", 3, flow="1G")
 COAX_X = FBX + 302
 for i, (lbl, _) in enumerate(FB_PORTS):
     if i == 0:
@@ -445,9 +485,9 @@ for i, sv in enumerate(opn["services"]):
     S.text(x + 44, y + 39, sv["note"], 11.5, MUTED, 400)
 
 # WAN cable into the onboard port, uplink cables into the dual NIC (cables first, jacks on top)
-S.line([(WANX, fy + fh), (WANX, oy + 30)], C["wan"], SPEED_W["1G"])
+S.line([(WANX, fy + fh), (WANX, oy + 30)], C["wan"], SPEED_W["1G"], flow="1G")
 for i in (0, 1):
-    S.trunk([(port_x(i), by), (port_x(i), oy + oh - 20)], sw=trunk_w("2.5G"))
+    S.trunk([(port_x(i), oy + oh - 20), (port_x(i), by)], sw=trunk_w("2.5G"), flow="2.5G")
 jack(WANX - 24, oy + 14, 48, 36, C["wan"] + "55", C["wan"])
 ticks(WANX, oy + 55, untagged="wan")
 S.label(WANX + 6, (fy + fh + oy + 14) / 2 + 4, "1G", C["wan"], 11, anchor="start", mono=True)     # speed tag like the other links
@@ -532,17 +572,17 @@ device("slzb", ZB)
 # links switch → devices; width = negotiated speed (read from the switch 2026-11-07)
 MAD_10G = MAD[0] + tab_width(dev["madcat"]) + 34
 MAD_25G = MAD_10G + 54
-S.line([(PORTS["ether3"], SB), (PORTS["ether3"], SB + 46), (MAD_25G, SB + 46), (MAD_25G, DY)], C["10"], SPEED_W["2.5G"])
+S.line([(PORTS["ether3"], SB), (PORTS["ether3"], SB + 46), (MAD_25G, SB + 46), (MAD_25G, DY)], C["10"], SPEED_W["2.5G"], flow="2.5G")
 # cables enter the card bodies right of the folder tabs
 KVM_IN = KVM[0] + tab_width(dev["jetkvm"]) + 34
 AP_IN = AP[0] + tab_width(dev["ap"]) + 40
 ZB_IN = ZB[0] + tab_width(dev["slzb"]) + 40
-S.line([(PORTS["ether5"], SB), (PORTS["ether5"], SB + 66), (KVM_IN, SB + 66), (KVM_IN, DY)], C["10"], SPEED_W["100M"])
-S.trunk([(PORTS["ether6"], SB), (PORTS["ether6"], SB + 86), (AP_IN, SB + 86), (AP_IN, DY)], sw=trunk_w("2.5G"))
-S.line([(PORTS["ether7"], SB), (PORTS["ether7"], SB + 76), (ZB_IN, SB + 76), (ZB_IN, DY)], C["40"], SPEED_W["100M"])
+S.line([(PORTS["ether5"], SB), (PORTS["ether5"], SB + 66), (KVM_IN, SB + 66), (KVM_IN, DY)], C["10"], SPEED_W["100M"], flow="100M")
+S.trunk([(PORTS["ether6"], SB), (PORTS["ether6"], SB + 86), (AP_IN, SB + 86), (AP_IN, DY)], sw=trunk_w("2.5G"), flow="2.5G")
+S.line([(PORTS["ether7"], SB), (PORTS["ether7"], SB + 76), (ZB_IN, SB + 76), (ZB_IN, DY)], C["40"], SPEED_W["100M"], flow="100M")
 p10 = [(PORTS["sfpp1"], SB + 5), (PORTS["sfpp1"], SB + 20), (MAD_10G, SB + 20), (MAD_10G, DY)]
 S.line(p10, BG, SPEED_W["10G"] + 8, cap="butt")                      # knock-out: 10G crosses over the others
-S.line([(PORTS["sfpp1"], SB)] + p10[1:], C["10"], SPEED_W["10G"])
+S.line([(PORTS["sfpp1"], SB)] + p10[1:], C["10"], SPEED_W["10G"], flow="10G")
 
 
 def speed_tag(x, y, txt, color, anchor="start"):
@@ -659,11 +699,11 @@ for i, hwi in enumerate(T["hw"]):
     S.text(x + 50, y + 50, hwi["sub"], round(ss, 2), MUTED, 400)
 assert hy0 + 22 + len(T["hw"]) * (TH_ + TG_) <= hy0 + ZH + 6, "hardware list too tall"
 
-S.trunk([(PORTS["sfpp2"], SB), (PORTS["sfpp2"], ty0)], sw=trunk_w("10G"))
+S.trunk([(PORTS["sfpp2"], SB), (PORTS["sfpp2"], ty0)], sw=trunk_w("10G"), flow="10G")
 speed_tag(PORTS["sfpp2"] + 10, ty0 - 9, "10G", TRUNK)
 
 kx = KVM[0] + KVM[1] / 2
-S.line([(kx, DY + KVM[2]), (kx, ty0)], MUTED, 2, dash="5 5", cap="butt")
+S.line([(kx, DY + KVM[2]), (kx, ty0)], MUTED, 2, dash="5 5", cap="butt", march=True)
 S.label(kx + 10, (DY + KVM[2] + ty0) / 2 + 5, "HDMI + USB console", MUTED, 12, anchor="start")
 
 # ---- other-VLAN guests (left column inside terra)
@@ -974,4 +1014,6 @@ svg_path = OUT / f"{name}.svg"
 svg_path.write_text(S.render())
 png_path = OUT / f"{name}.png"
 subprocess.run(["rsvg-convert", "-z", "1.6", "-o", str(png_path), str(svg_path)], check=True)
-print(svg_path, png_path)
+anim_path = OUT / f"{name}-animated.svg"     # same diagram, packets moving on the cables (open in a browser)
+anim_path.write_text(S.render(animated=True))
+print(svg_path, png_path, anim_path)

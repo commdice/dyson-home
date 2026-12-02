@@ -9,7 +9,8 @@ Start by telling the user briefly how this works (interview → inventory → la
 - `inventory.yaml` – all content: VLANs, devices, switch ports, port forwards, server hardware, VMs/containers, storage pools, the media pipeline.
 - `build.py` – hand-placed layout. Draws an SVG with absolute coordinates (logical canvas `W = 2400`, height `H`), embeds icons as base64, converts to PNG with `rsvg-convert -z 1.6` (so PNG pixels = SVG units × 1.6).
 - `fetch_icons.py` – downloads service icons into `icons/` (dashboard-icons). Own glyphs `icons/glyph-*.svg` are in the repo.
-- Output: `out/homelab.png` (redacted, safe to post) and `out/homelab-unredacted.png` (`--unredacted`).
+- Output: `out/homelab.png` (redacted, safe to post) and `out/homelab-unredacted.png` (`--unredacted`), plus `out/homelab-animated.svg` (or `homelab-unredacted-animated.svg`): the same diagram with CSS animation (packets on cables, marching dotted lines).
+- Animation (fork addition): `S.line(..., flow="<speed>")` / `S.trunk(..., flow=...)` adds packets that only go into the animated SVG (`ANIM`-prefixed parts are dropped from the static SVG/PNG); `pts` must run downstream. `march=True` on a dashed line makes its dashes walk. Speeds per link are in `FLOW_DUR`. Every new physical cable should get a `flow=`.
 
 ### What is generic and what is hardcoded
 
