@@ -1,6 +1,9 @@
 out/
 __pycache__/
 .venv/
+# unifi_collect.py output: real IPs, MACs and SSIDs from the controller
+unifi-snapshot.yaml
+unifi-raw/
 # third-party icons are downloaded by fetch_icons.py, only the own glyphs are in the repo
 icons/*
 !icons/glyph-*.svg

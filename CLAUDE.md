@@ -147,6 +147,9 @@ uv sync                    # PyYAML + Pillow
 uv run fetch_icons.py      # download service icons into icons/ (once)
 uv run build.py            # → out/homelab.svg + .png (redacted) + homelab-animated.svg
 uv run build.py --unredacted
+uv run unifi_collect.py --host <console> --show-cert           # certificate fingerprint to pin
+uv run unifi_collect.py --host <console> --pin <sha256>        # needs UNIFI_API_KEY in the env; read-only → unifi-snapshot.yaml (git-ignored)
+python3 -m unittest discover -s tests -v   # collector tests (fake controller)
 ```
 
 ---

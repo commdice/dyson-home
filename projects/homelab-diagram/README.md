@@ -12,6 +12,17 @@ My fork of [Goblinmine/homelab-diagram](https://github.com/Goblinmine/homelab-di
 - the media pipeline arrows flow in the direction of the arrow
 - pure CSS inside the SVG, no JavaScript; it stops for viewers who set "reduce motion"
 
+**Added in this fork: UniFi collector.** `unifi_collect.py` reads your UniFi controller (Cloud Key, UDM, UDR, …) through the official UniFi Network API and writes `unifi-snapshot.yaml`: VLANs with subnets, every UniFi device (model, IP, firmware, uplink), switch ports (link state, negotiated speed, PoE, LAG), SSIDs and their VLAN, and connected clients. It only reads; nothing on the controller changes.
+
+```bash
+# UniFi Network → Settings → Control Plane → Integrations → create an API key
+python3 unifi_collect.py --host 192.168.1.2 --show-cert          # note the fingerprint, compare with your browser
+export UNIFI_API_KEY=...                                          # environment only, never in a file here
+python3 unifi_collect.py --host 192.168.1.2 --pin <fingerprint>  # → unifi-snapshot.yaml
+```
+
+Run it on a machine on the same network as the controller. The snapshot holds real IPs, MACs and SSIDs, so it is git-ignored. Two things the official API doesn't expose: which VLANs each switch port carries, and which client sits on which port (only which device it hangs off). Those still come from you. Tests: `python3 -m unittest discover -s tests -v`.
+
 The PNG and the plain SVG stay static and unchanged. Tag a new cable with its speed to animate it: `S.line(pts, color, SPEED_W["1G"], flow="1G")` or `S.trunk(pts, sw=…, flow="10G")`, with `pts` running downstream; a dotted line gets `march=True`.
 
 ---

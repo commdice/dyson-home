@@ -34,6 +34,8 @@ Safety nets: `assert`s at the end of sections fail loudly when a column/panel ov
 
 ## The interview
 
+**UniFi first (fork addition):** if `unifi-snapshot.yaml` exists, read it before asking anything. It comes from `unifi_collect.py` (read-only, official UniFi Network API) and already holds VLANs and subnets, UniFi devices with model/IP/firmware/uplink, switch ports with state/speed/PoE/LAG (named `portN` / `sfppN` like `switch.ports`), SSIDs with their VLAN, and clients grouped by the device they hang off. Copy those facts into `inventory.yaml` and only ask for what it can't know: VLANs per switch port (leave them out and the port draws grey, "VLANs unknown"), which device is on which port, non-UniFi gear, servers and guests. The snapshot is private (real IPs/MACs/SSIDs) and git-ignored; never commit it or paste it into public places. If the user has a UniFi controller and no snapshot, offer the collector first.
+
 Ask in rounds of 3–6 questions, grouped by topic, and offer defaults. If the user has documentation (wiki, notes, a docs repo) or you have shell access to their systems, offer to read that first and only ask for the gaps. **Only run read-only commands, and ask before touching any system.**
 
 1. **Purpose & privacy:** public post (e.g. Reddit) or private? Real domain to hide? Real SSID names to hide? Username watermark? Title and date?
