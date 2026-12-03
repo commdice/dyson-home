@@ -34,3 +34,9 @@
 .local/
 .config/
 snap/
+
+# Android build outputs
+projects/lcars-galaxy/android/.gradle/
+projects/lcars-galaxy/android/build/
+projects/lcars-galaxy/android/app/build/
+projects/lcars-galaxy/android/local.properties
