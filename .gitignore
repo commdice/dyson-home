@@ -33,6 +33,10 @@
 !projects/google-reviews/
 !projects/google-reviews/**
 
+# Second brain (plain Markdown knowledge base)
+!second-brain/
+!second-brain/**
+
 # Tool/cache dirs to keep ignored even if whitelisted above
 .cache/
 .cargo/

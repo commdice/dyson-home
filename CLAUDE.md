@@ -114,6 +114,15 @@ tsc --noEmit             # type check
 
 ---
 
+## second-brain
+
+A plain-Markdown personal knowledge base (no code, no toolchain).
+
+- **Start at `second-brain/map.md`**: it says where each type of information lives
+  (`memory.md`, `lessons.md`, `decisions.md`, `notes/`, `people/`, `projects/`).
+- Keep one topic per file, with lowercase hyphenated file names.
+- When answering from it: open only the files the map points to, name the source
+  file in the answer, and if the information isn't there, say so instead of guessing.
 ## projects/second-brain
 
 Personal long-term memory shared by many AI platforms. Markdown files in a vault are the source of truth; `<vault>/.brain/index.db` is a rebuildable FTS5 index (uses built-in `node:sqlite`, Node >= 22.13).
